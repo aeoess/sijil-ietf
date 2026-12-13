@@ -6,8 +6,10 @@ Writes revocation-order/<case>.cbor (the Bundle), <case>.lookup.cbor (a
 revocation the verifier finds on the TS itself, where the case has one) and
 revocation-order/cases.json.
 
-Built on the -03 vectors at f71ff59 and test_bundle.py, unchanged. Each case
-records two results:
+Built on the vectors at a457dec (branch vectors-04) and test_bundle.py,
+unchanged. A revocation names the Agent Credential by its statement digest,
+the SHA-256 of the Signed Statement as registered (-04). Each case records
+two results:
 
   result_03  what test_bundle.verify() returns today
   proposed   what the rule proposed below returns, for the authors to settle
@@ -37,13 +39,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 T = runpy.run_path(str(HERE / "test_bundle.py"))  # builder and -03 verifier
 V, enc, digest, statement = T["V"], T["enc"], T["digest"], T["statement"]
 build, default_log, edit, run = T["build"], T["default_log"], T["edit"], T["run"]
-HARNESS, AGENT, S0, cred = T["HARNESS"], T["AGENT"], T["S0"], T["cred"]
+HARNESS, AGENT, S0 = T["HARNESS"], T["AGENT"], T["S0"]
+statement_digest = T["statement_digest"]
+CRED_REF = statement_digest(V["agent_cred_ss"])  # -04: digest of the Signed Statement as registered
 OUT = HERE / "revocation-order"
 REASON = {1: "key-compromise", 5: "closed"}
 
 
 def revocation(reason, iat):
-    return statement(HARNESS, AGENT, {1: 8, 2: digest(enc(cred)), 3: reason, 4: iat})
+    return statement(HARNESS, AGENT, {1: 8, 2: CRED_REF, 3: reason, 4: iat})
 
 
 def parse(tagged):
@@ -67,7 +71,7 @@ def proposed(bundle, cp, lookup):
     receipt_times = [t for _, m, t in stmts if m[1] == 6]  # every receipt sits in an epoch
     revs = [s for s in stmts if s[1][1] == 8] + [parse(t) for t in lookup]
     for iss, m, t in revs:
-        if iss != HARNESS or bytes(m[2][1]) != bytes(digest(enc(cred))[1]):
+        if iss != HARNESS or bytes(m[2][1]) != bytes(CRED_REF[1]):
             continue
         if m[3] != 5:  # key-compromise and unsettled reasons keep -03's rejection
             return (4, "E_CREDENTIAL")
